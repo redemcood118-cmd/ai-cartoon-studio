@@ -1,5 +1,7 @@
 package com.snehanshu.cartoonstudio
 
+import android.content.Intent
+import android.speech.tts.Voice
 import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Bundle
@@ -40,10 +42,22 @@ fun StudioApp() {
     var key by remember { mutableStateOf(context.getSharedPreferences("studio", 0).getString("gemini_key", "") ?: "") }
     var message by remember { mutableStateOf("Project ready hai. Apna pehla scene banayein.") }
     var tts by remember { mutableStateOf<TextToSpeech?>(null) }
+    val phoneVoices = remember { mutableStateListOf<Voice>() }
+    var selectedVoiceId by remember { mutableStateOf("") }
+    var voiceMenu by remember { mutableStateOf(false) }
+    var ttsReady by remember { mutableStateOf(false) }
 
     DisposableEffect(context) {
         val engine = TextToSpeech(context) { status ->
-            if (status == TextToSpeech.SUCCESS) { tts?.language = Locale("hi", "IN") }
+            if (status == TextToSpeech.SUCCESS) {
+                ttsReady = true
+                val available = tts?.voices?.filter { it.locale.language == "hi" || it.locale.language == "en" }?.sortedBy { it.name } ?: emptyList()
+                phoneVoices.clear()
+                phoneVoices.addAll(available)
+                val chosen = available.firstOrNull { it.locale.language == "hi" } ?: available.firstOrNull()
+                if (chosen != null) { tts?.voice = chosen; selectedVoiceId = chosen.name }
+                else tts?.language = Locale.getDefault()
+            } else ttsReady = false
         }
         tts = engine
         onDispose { engine.stop(); engine.shutdown(); tts = null }
@@ -87,6 +101,38 @@ fun StudioApp() {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             OutlinedButton(onClick = { tts?.speak(script, TextToSpeech.QUEUE_FLUSH, null, "script-preview"); message = "Voice preview start hua." }, modifier = Modifier.weight(1f)) { Icon(Icons.Default.VolumeUp, null); Text("Voice preview") }
                             Button(onClick = { scenes.add("Scene ${scenes.size + 1} - New scene"); message = "Naya scene add hua." }, modifier = Modifier.weight(1f)) { Icon(Icons.Default.Add, null); Text("Add scene") }
+                        }
+                        ElevatedCard(Modifier.fillMaxWidth()) {
+                            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text("Phone Text-to-Speech", style = MaterialTheme.typography.titleMedium)
+                                Text("Phone mein installed TTS engine ki Hindi/English voices select karein.")
+                                Box {
+                                    OutlinedButton(onClick = { voiceMenu = true }, modifier = Modifier.fillMaxWidth()) {
+                                        Icon(Icons.Default.RecordVoiceOver, null)
+                                        Text(phoneVoices.firstOrNull { it.name == selectedVoiceId }?.let { it.locale.displayName + " — " + it.name } ?: "Select phone voice")
+                                        Icon(Icons.Default.ArrowDropDown, null)
+                                    }
+                                    DropdownMenu(expanded = voiceMenu, onDismissRequest = { voiceMenu = false }) {
+                                        phoneVoices.forEach { voice ->
+                                            DropdownMenuItem(text = { Text(voice.locale.displayName + " — " + voice.name) }, onClick = {
+                                                selectedVoiceId = voice.name
+                                                tts?.voice = voice
+                                                voiceMenu = false
+                                                message = "Phone TTS voice selected: " + voice.locale.displayName
+                                            })
+                                        }
+                                        if (phoneVoices.isEmpty()) DropdownMenuItem(text = { Text("No installed voices found") }, onClick = { voiceMenu = false })
+                                    }
+                                }
+                                OutlinedButton(onClick = {
+                                    try { context.startActivity(Intent("com.android.settings.TTS_SETTINGS")) }
+                                    catch (_: Exception) { message = "Phone Settings mein Text-to-Speech search karein." }
+                                }, modifier = Modifier.fillMaxWidth()) {
+                                    Icon(Icons.Default.Settings, null)
+                                    Text("Manage phone TTS voices")
+                                }
+                                Text(if (ttsReady) "Phone TTS ready • " + phoneVoices.size + " available voices" else "Phone TTS engine initializing…", style = MaterialTheme.typography.bodySmall)
+                            }
                         }
                         Text("Scene timeline", style = MaterialTheme.typography.titleMedium)
                         scenes.forEachIndexed { index, scene ->
