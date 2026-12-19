@@ -43,7 +43,7 @@ fun StudioApp() {
 
     DisposableEffect(context) {
         val engine = TextToSpeech(context) { status ->
-            if (status == TextToSpeech.SUCCESS) engineLanguage@ run { tts?.language = Locale("hi", "IN") }
+            if (status == TextToSpeech.SUCCESS) { tts?.language = Locale("hi", "IN") }
         }
         tts = engine
         onDispose { engine.stop(); engine.shutdown(); tts = null }
